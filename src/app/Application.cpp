@@ -1,5 +1,13 @@
 #include "app/Application.h"
 
+#include "backends/imgui_impl_win32.h"
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
+    HWND handle,
+    UINT message,
+    WPARAM wParam,
+    LPARAM lParam);
+
 namespace codex
 {
 Application::Application(HINSTANCE instance)
@@ -33,6 +41,12 @@ int Application::Run(int showCommand)
         .height = static_cast<std::uint32_t>(m_window.GetHeight()),
         .enableVsync = true,
     });
+
+    m_window.SetMessageHandler(
+        [this](HWND handle, UINT message, WPARAM wParam, LPARAM lParam)
+        {
+            return HandleWindowMessage(handle, message, wParam, lParam);
+        });
 
     m_running = true;
 
@@ -71,5 +85,30 @@ void Application::OnResize(int width, int height)
     {
         m_swapchain->Resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
     }
+}
+
+bool Application::HandleWindowMessage(HWND handle, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_SYSKEYDOWN && wParam == 'I')
+    {
+        const bool wasKeyDown = (lParam & (1 << 30)) != 0;
+        if (!wasKeyDown)
+        {
+            m_debugUiEnabled = !m_debugUiEnabled;
+            if (m_swapchain)
+            {
+                m_swapchain->SetDebugUiEnabled(m_debugUiEnabled);
+            }
+        }
+
+        return true;
+    }
+
+    if (m_debugUiEnabled)
+    {
+        return ImGui_ImplWin32_WndProcHandler(handle, message, wParam, lParam) != 0;
+    }
+
+    return false;
 }
 }

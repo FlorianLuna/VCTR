@@ -4,7 +4,7 @@ A small D3D12 renderer experiment with a deliberately thin RHI layer planned for
 
 ## Current Milestone
 
-Milestone 5: first geometry draw with a D3D12 graphics pipeline and runtime-compiled HLSL.
+Milestone 4: ImGui overlay integrated with the D3D12 frame.
 
 ## Building
 

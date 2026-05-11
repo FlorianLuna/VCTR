@@ -20,6 +20,15 @@ add_executable(CodexRenderer WIN32
     src/rhi/d3d12/D3D12Device.h
     src/rhi/d3d12/D3D12Swapchain.cpp
     src/rhi/d3d12/D3D12Swapchain.h
+    third_party/imgui/imgui.cpp
+    third_party/imgui/imgui.h
+    third_party/imgui/imgui_draw.cpp
+    third_party/imgui/imgui_tables.cpp
+    third_party/imgui/imgui_widgets.cpp
+    third_party/imgui/backends/imgui_impl_dx12.cpp
+    third_party/imgui/backends/imgui_impl_dx12.h
+    third_party/imgui/backends/imgui_impl_win32.cpp
+    third_party/imgui/backends/imgui_impl_win32.h
     shaders/Triangle.hlsl
 )
 
@@ -36,6 +45,8 @@ target_compile_definitions(CodexRenderer PRIVATE
 
 target_include_directories(CodexRenderer PRIVATE
     src
+    third_party/imgui
+    third_party/imgui/backends
 )
 
 target_link_libraries(CodexRenderer PRIVATE

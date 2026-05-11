@@ -1,5 +1,9 @@
 #include "rhi/d3d12/D3D12Swapchain.h"
 
+#include "backends/imgui_impl_dx12.h"
+#include "backends/imgui_impl_win32.h"
+#include "imgui.h"
+
 #include <d3dcompiler.h>
 
 #include <cstddef>
@@ -110,6 +114,26 @@ D3D12_RESOURCE_DESC BufferResourceDesc(std::uint64_t size)
     desc.Flags = D3D12_RESOURCE_FLAG_NONE;
     return desc;
 }
+
+void ImGuiSrvDescriptorAlloc(
+    ImGui_ImplDX12_InitInfo* info,
+    D3D12_CPU_DESCRIPTOR_HANDLE* outCpuHandle,
+    D3D12_GPU_DESCRIPTOR_HANDLE* outGpuHandle)
+{
+    auto* swapchain = static_cast<Swapchain*>(info->UserData);
+    const std::uint32_t index = swapchain->AllocateImGuiSrvDescriptor();
+    *outCpuHandle = swapchain->GetImGuiSrvCpuHandle(index);
+    *outGpuHandle = swapchain->GetImGuiSrvGpuHandle(index);
+}
+
+void ImGuiSrvDescriptorFree(
+    ImGui_ImplDX12_InitInfo* info,
+    D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle,
+    D3D12_GPU_DESCRIPTOR_HANDLE)
+{
+    auto* swapchain = static_cast<Swapchain*>(info->UserData);
+    swapchain->FreeImGuiSrvDescriptor(cpuHandle);
+}
 }
 
 Swapchain::Swapchain(Device& device, const SwapchainDesc& desc)
@@ -169,11 +193,13 @@ Swapchain::Swapchain(Device& device, const SwapchainDesc& desc)
     CreateFrameResources();
     CreateTrianglePipeline();
     CreateTriangleGeometry();
+    InitializeImGui(windowHandle);
 }
 
 Swapchain::~Swapchain()
 {
     WaitForGpu();
+    ShutdownImGui();
 
     if (m_fenceEvent != nullptr)
     {
@@ -248,6 +274,8 @@ void Swapchain::Render()
     m_commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     m_commandList->IASetVertexBuffers(0, 1, &m_triangleVertexBufferView);
     m_commandList->DrawInstanced(3, 1, 0, 0);
+
+    RenderImGui();
 
     auto toPresent = TransitionBarrier(
         frame.backBuffer.Get(),
@@ -433,6 +461,90 @@ void Swapchain::CreateTriangleGeometry()
     m_triangleVertexBufferView.StrideInBytes = sizeof(TriangleVertex);
 }
 
+void Swapchain::InitializeImGui(HWND windowHandle)
+{
+    D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+    heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    heapDesc.NumDescriptors = static_cast<UINT>(m_imguiSrvDescriptors.size());
+    heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    ThrowIfFailed(
+        m_device.GetNative()->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&m_imguiSrvHeap)),
+        "Failed to create ImGui SRV descriptor heap.");
+
+    m_imguiSrvDescriptorSize = m_device.GetNative()->GetDescriptorHandleIncrementSize(
+        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    ImGui::StyleColorsDark();
+
+    if (!ImGui_ImplWin32_Init(windowHandle))
+    {
+        throw std::runtime_error("Failed to initialize ImGui Win32 backend.");
+    }
+
+    ImGui_ImplDX12_InitInfo initInfo{};
+    initInfo.Device = m_device.GetNative();
+    initInfo.CommandQueue = m_device.GetD3D12GraphicsQueue().GetNative();
+    initInfo.NumFramesInFlight = MaxFramesInFlight;
+    initInfo.RTVFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    initInfo.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    initInfo.UserData = this;
+    initInfo.SrvDescriptorHeap = m_imguiSrvHeap.Get();
+    initInfo.SrvDescriptorAllocFn = ImGuiSrvDescriptorAlloc;
+    initInfo.SrvDescriptorFreeFn = ImGuiSrvDescriptorFree;
+
+    if (!ImGui_ImplDX12_Init(&initInfo))
+    {
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+        throw std::runtime_error("Failed to initialize ImGui D3D12 backend.");
+    }
+
+    m_imguiInitialized = true;
+}
+
+void Swapchain::RenderImGui()
+{
+    if (!m_imguiInitialized || !m_debugUiEnabled)
+    {
+        return;
+    }
+
+    ImGui_ImplDX12_NewFrame();
+    ImGui_ImplWin32_NewFrame();
+    ImGui::NewFrame();
+
+    ImGui::Begin("Renderer");
+    ImGui::Text("Backend: D3D12");
+    ImGui::Text("Resolution: %u x %u", m_width, m_height);
+    ImGui::Text("Frame time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
+    ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+    ImGui::End();
+
+    ImGui::Render();
+
+    ID3D12DescriptorHeap* heaps[] = {m_imguiSrvHeap.Get()};
+    m_commandList->SetDescriptorHeaps(1, heaps);
+    ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), m_commandList.Get());
+}
+
+void Swapchain::ShutdownImGui()
+{
+    if (!m_imguiInitialized)
+    {
+        return;
+    }
+
+    ImGui_ImplDX12_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+    m_imguiInitialized = false;
+}
+
 void Swapchain::MoveToNextFrame()
 {
     FrameResource& currentFrame = m_frames[m_frameIndex];
@@ -478,5 +590,54 @@ D3D12_CPU_DESCRIPTOR_HANDLE Swapchain::GetRtvHandle(std::uint32_t index) const
     D3D12_CPU_DESCRIPTOR_HANDLE handle = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
     handle.ptr += static_cast<SIZE_T>(index) * m_rtvDescriptorSize;
     return handle;
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE Swapchain::GetImGuiSrvCpuHandle(std::uint32_t index) const
+{
+    D3D12_CPU_DESCRIPTOR_HANDLE handle = m_imguiSrvHeap->GetCPUDescriptorHandleForHeapStart();
+    handle.ptr += static_cast<SIZE_T>(index) * m_imguiSrvDescriptorSize;
+    return handle;
+}
+
+D3D12_GPU_DESCRIPTOR_HANDLE Swapchain::GetImGuiSrvGpuHandle(std::uint32_t index) const
+{
+    D3D12_GPU_DESCRIPTOR_HANDLE handle = m_imguiSrvHeap->GetGPUDescriptorHandleForHeapStart();
+    handle.ptr += static_cast<UINT64>(index) * m_imguiSrvDescriptorSize;
+    return handle;
+}
+
+std::uint32_t Swapchain::AllocateImGuiSrvDescriptor()
+{
+    for (std::uint32_t index = 0; index < m_imguiSrvDescriptors.size(); ++index)
+    {
+        if (!m_imguiSrvDescriptors[index])
+        {
+            m_imguiSrvDescriptors[index] = true;
+            return index;
+        }
+    }
+
+    throw std::runtime_error("ImGui SRV descriptor heap is full.");
+}
+
+void Swapchain::FreeImGuiSrvDescriptor(D3D12_CPU_DESCRIPTOR_HANDLE cpuHandle)
+{
+    const D3D12_CPU_DESCRIPTOR_HANDLE start = m_imguiSrvHeap->GetCPUDescriptorHandleForHeapStart();
+    if (cpuHandle.ptr < start.ptr)
+    {
+        return;
+    }
+
+    const auto offset = static_cast<std::uint64_t>(cpuHandle.ptr - start.ptr);
+    if ((offset % m_imguiSrvDescriptorSize) != 0)
+    {
+        return;
+    }
+
+    const auto index = static_cast<std::uint32_t>(offset / m_imguiSrvDescriptorSize);
+    if (index < m_imguiSrvDescriptors.size())
+    {
+        m_imguiSrvDescriptors[index] = false;
+    }
 }
 }

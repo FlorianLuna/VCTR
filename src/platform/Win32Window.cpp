@@ -78,6 +78,11 @@ void Win32Window::Show(int showCommand) const
     UpdateWindow(m_handle);
 }
 
+void Win32Window::SetMessageHandler(MessageHandler handler)
+{
+    m_messageHandler = std::move(handler);
+}
+
 LRESULT CALLBACK Win32Window::WindowProc(HWND handle, UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (message == WM_NCCREATE)
@@ -99,6 +104,11 @@ LRESULT CALLBACK Win32Window::WindowProc(HWND handle, UINT message, WPARAM wPara
 
 LRESULT Win32Window::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (m_messageHandler && m_messageHandler(m_handle, message, wParam, lParam))
+    {
+        return 1;
+    }
+
     switch (message)
     {
     case WM_SIZE:

@@ -19,6 +19,8 @@ public:
         std::function<void(int width, int height)> onResize;
     };
 
+    using MessageHandler = std::function<bool(HWND handle, UINT message, WPARAM wParam, LPARAM lParam)>;
+
     Win32Window() = default;
     ~Win32Window();
 
@@ -27,6 +29,7 @@ public:
 
     void Create(CreateInfo createInfo);
     void Show(int showCommand) const;
+    void SetMessageHandler(MessageHandler handler);
 
     HWND GetHandle() const { return m_handle; }
     int GetWidth() const { return m_width; }
@@ -42,5 +45,6 @@ private:
     int m_width = 0;
     int m_height = 0;
     std::function<void(int width, int height)> m_onResize;
+    MessageHandler m_messageHandler;
 };
 }
