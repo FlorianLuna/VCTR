@@ -1,0 +1,9 @@
+out/
+build/
+.vs/
+.vscode/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+*.log
