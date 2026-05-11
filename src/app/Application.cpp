@@ -10,9 +10,11 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
 
 namespace codex
 {
-Application::Application(HINSTANCE instance)
+Application::Application(HINSTANCE instance, ApplicationOptions options)
 	: m_instance(instance)
+	, m_options(options)
 {
+	m_requestedBackend = m_options.initialBackend;
 }
 
 int Application::Run(int showCommand)
@@ -26,21 +28,7 @@ int Application::Run(int showCommand)
 	});
 
 	m_window.Show(showCommand);
-	m_device = rhi::CreateDevice({
-		.backend = rhi::Backend::D3D12,
-#if defined(_DEBUG)
-		.enableDebugLayer = true,
-#else
-		.enableDebugLayer = false,
-#endif
-	});
-
-	m_swapchain = m_device->CreateSwapchain({
-		.nativeWindowHandle = m_window.GetHandle(),
-		.width = static_cast<std::uint32_t>(m_window.GetWidth()),
-		.height = static_cast<std::uint32_t>(m_window.GetHeight()),
-		.enableVsync = true,
-	});
+	CreateRenderer(m_requestedBackend);
 
 	m_window.SetMessageHandler(
 		[this](HWND handle, UINT message, WPARAM wParam, LPARAM lParam)
@@ -76,7 +64,34 @@ int Application::Run(int showCommand)
 
 void Application::Tick()
 {
+	if (m_device && m_requestedBackend != m_device->GetBackend())
+	{
+		CreateRenderer(m_requestedBackend);
+	}
+
 	m_swapchain->Render();
+}
+
+void Application::CreateRenderer(rhi::Backend backend)
+{
+	m_swapchain.reset();
+	m_device.reset();
+
+	m_device = rhi::CreateDevice({
+		.backend = backend,
+		.enableDebugLayer = backend == rhi::Backend::D3D12 && m_options.enableD3D12DebugLayer,
+		.enableValidationLayer = backend == rhi::Backend::Vulkan && m_options.enableVulkanValidationLayer,
+	});
+
+	m_swapchain = m_device->CreateSwapchain({
+		.nativeWindowHandle = m_window.GetHandle(),
+		.width = static_cast<std::uint32_t>(m_window.GetWidth()),
+		.height = static_cast<std::uint32_t>(m_window.GetHeight()),
+		.enableVsync = true,
+		.activeBackend = m_device->GetBackend(),
+		.requestedBackend = &m_requestedBackend,
+	});
+	m_swapchain->SetDebugUiEnabled(m_debugUiEnabled);
 }
 
 void Application::OnResize(int width, int height)

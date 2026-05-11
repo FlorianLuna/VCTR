@@ -111,6 +111,8 @@ private:
 	bool m_hasGltfBaseColorTexture = false;
 	bool m_cameraLookActive = false;
 	int m_selectedGeometry = 0;
+	Backend m_activeBackend = Backend::D3D12;
+	Backend* m_requestedBackend = nullptr;
 	float m_deltaSeconds = 0.0f;
 	float m_cameraYaw = 0.0f;
 	float m_cameraPitch = 0.0f;

@@ -298,6 +298,8 @@ Swapchain::Swapchain(Device& device, const SwapchainDesc& desc)
 	, m_vsync(desc.enableVsync)
 	, m_width(desc.width)
 	, m_height(desc.height)
+	, m_activeBackend(desc.activeBackend)
+	, m_requestedBackend(desc.requestedBackend)
 {
 	auto* windowHandle = static_cast<HWND>(desc.nativeWindowHandle);
 	if (windowHandle == nullptr)
@@ -1256,6 +1258,22 @@ void Swapchain::RenderImGui()
 	ImGui::Begin("Renderer");
 	ImGui::TextDisabled("Alt+I to show/hide");
 	ImGui::Text("Backend: D3D12");
+	constexpr const char* ApiItems[] = {"D3D12", "Vulkan"};
+	int selectedApi = 0;
+	if (m_requestedBackend != nullptr && *m_requestedBackend == Backend::Vulkan)
+	{
+		selectedApi = 1;
+	}
+
+	if (ImGui::Combo("API", &selectedApi, ApiItems, static_cast<int>(std::size(ApiItems))) && m_requestedBackend != nullptr)
+	{
+		*m_requestedBackend = selectedApi == 0 ? Backend::D3D12 : Backend::Vulkan;
+	}
+
+	if (m_requestedBackend != nullptr && *m_requestedBackend != m_activeBackend)
+	{
+		ImGui::TextDisabled("Switching will recreate the renderer with the selected API.");
+	}
 	ImGui::Text("Resolution: %u x %u", m_width, m_height);
 	ImGui::Text("Frame time: %.3f ms", 1000.0f / ImGui::GetIO().Framerate);
 	ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
