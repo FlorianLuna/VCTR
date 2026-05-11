@@ -7,7 +7,7 @@ namespace codex
 {
 namespace
 {
-constexpr wchar_t WindowClassName[] = L"CodexRendererWindow";
+constexpr wchar_t WindowClassName[] = L"VCTRWindow";
 
 DWORD MakeWindowStyle()
 {

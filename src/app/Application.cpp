@@ -19,7 +19,7 @@ int Application::Run(int showCommand)
 {
 	m_window.Create({
 		.instance = m_instance,
-		.title = L"Codex Renderer",
+		.title = L"VCTR",
 		.width = 1280,
 		.height = 720,
 		.onResize = [this](int width, int height) { OnResize(width, height); },

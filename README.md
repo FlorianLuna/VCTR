@@ -1,4 +1,6 @@
-# Codex Renderer
+# VCTR
+
+Vibe-coded toy renderer.
 
 A small D3D12 renderer experiment with a deliberately thin RHI layer planned for future Vulkan support.
 

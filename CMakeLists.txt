@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(CodexRenderer LANGUAGES CXX)
+project(VCTR LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(CodexRenderer WIN32
+add_executable(VCTR WIN32
     src/main.cpp
     src/assets/GltfLoader.cpp
     src/assets/GltfLoader.h
@@ -39,21 +39,21 @@ set_source_files_properties(shaders/Triangle.hlsl PROPERTIES
     HEADER_FILE_ONLY ON
 )
 
-target_compile_definitions(CodexRenderer PRIVATE
+target_compile_definitions(VCTR PRIVATE
     UNICODE
     _UNICODE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
 )
 
-target_include_directories(CodexRenderer PRIVATE
+target_include_directories(VCTR PRIVATE
     src
     third_party/cgltf
     third_party/imgui
     third_party/imgui/backends
 )
 
-target_link_libraries(CodexRenderer PRIVATE
+target_link_libraries(VCTR PRIVATE
 	d3d12
 	d3dcompiler
 	dxgi
@@ -63,15 +63,15 @@ target_link_libraries(CodexRenderer PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(CodexRenderer PRIVATE
+	target_compile_options(VCTR PRIVATE
         /W4
         /permissive-
         /Zc:preprocessor
     )
 endif()
 
-set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT CodexRenderer)
+set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT VCTR)
 
-set_target_properties(CodexRenderer PROPERTIES
-    VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+set_target_properties(VCTR PROPERTIES
+	VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
