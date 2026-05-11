@@ -8,6 +8,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(CodexRenderer WIN32
     src/main.cpp
+    src/assets/GltfLoader.cpp
+    src/assets/GltfLoader.h
+    src/assets/StaticMeshAsset.h
     src/app/Application.cpp
     src/app/Application.h
     src/platform/Win32Window.cpp
@@ -45,15 +48,18 @@ target_compile_definitions(CodexRenderer PRIVATE
 
 target_include_directories(CodexRenderer PRIVATE
     src
+    third_party/cgltf
     third_party/imgui
     third_party/imgui/backends
 )
 
 target_link_libraries(CodexRenderer PRIVATE
-    d3d12
-    d3dcompiler
-    dxgi
-    dxguid
+	d3d12
+	d3dcompiler
+	dxgi
+	dxguid
+	ole32
+	windowscodecs
 )
 
 if(MSVC)

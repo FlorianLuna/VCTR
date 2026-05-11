@@ -13,20 +13,20 @@ namespace codex
 class Application final
 {
 public:
-    explicit Application(HINSTANCE instance);
+	explicit Application(HINSTANCE instance);
 
-    int Run(int showCommand);
+	int Run(int showCommand);
 
 private:
-    void Tick();
-    void OnResize(int width, int height);
-    bool HandleWindowMessage(HWND handle, UINT message, WPARAM wParam, LPARAM lParam);
+	void Tick();
+	void OnResize(int width, int height);
+	bool HandleWindowMessage(HWND handle, UINT message, WPARAM wParam, LPARAM lParam);
 
-    HINSTANCE m_instance = nullptr;
-    Win32Window m_window;
-    std::unique_ptr<rhi::IDevice> m_device;
-    std::unique_ptr<rhi::ISwapchain> m_swapchain;
-    bool m_debugUiEnabled = true;
-    bool m_running = false;
+	HINSTANCE m_instance = nullptr;
+	Win32Window m_window;
+	std::unique_ptr<rhi::IDevice> m_device;
+	std::unique_ptr<rhi::ISwapchain> m_swapchain;
+	bool m_debugUiEnabled = true;
+	bool m_running = false;
 };
 }

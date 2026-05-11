@@ -4,6 +4,6 @@
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand)
 {
-    codex::Application app(instance);
-    return app.Run(showCommand);
+	codex::Application app(instance);
+	return app.Run(showCommand);
 }

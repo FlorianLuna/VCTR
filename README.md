@@ -4,7 +4,11 @@ A small D3D12 renderer experiment with a deliberately thin RHI layer planned for
 
 ## Current Milestone
 
-Milestone 4: ImGui overlay integrated with the D3D12 frame.
+Milestone 7: embedded glTF base-color texture loading for the sample mesh.
+
+## Sample Assets
+
+`assets/Duck/Duck.glb` is from the Khronos glTF Sample Models repository.
 
 ## Building
 
