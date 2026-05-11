@@ -2,6 +2,7 @@
 
 #include "platform/Win32Window.h"
 #include "rhi/RhiDevice.h"
+#include "rhi/RhiSwapchain.h"
 
 #include <Windows.h>
 
@@ -23,6 +24,7 @@ private:
     HINSTANCE m_instance = nullptr;
     Win32Window m_window;
     std::unique_ptr<rhi::IDevice> m_device;
+    std::unique_ptr<rhi::ISwapchain> m_swapchain;
     bool m_running = false;
 };
 }

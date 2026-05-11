@@ -14,9 +14,12 @@ add_executable(CodexRenderer WIN32
     src/platform/Win32Window.h
     src/rhi/RhiDevice.cpp
     src/rhi/RhiDevice.h
+    src/rhi/RhiSwapchain.h
     src/rhi/RhiTypes.h
     src/rhi/d3d12/D3D12Device.cpp
     src/rhi/d3d12/D3D12Device.h
+    src/rhi/d3d12/D3D12Swapchain.cpp
+    src/rhi/d3d12/D3D12Swapchain.h
 )
 
 target_compile_definitions(CodexRenderer PRIVATE

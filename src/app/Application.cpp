@@ -27,6 +27,13 @@ int Application::Run(int showCommand)
 #endif
     });
 
+    m_swapchain = m_device->CreateSwapchain({
+        .nativeWindowHandle = m_window.GetHandle(),
+        .width = static_cast<std::uint32_t>(m_window.GetWidth()),
+        .height = static_cast<std::uint32_t>(m_window.GetHeight()),
+        .enableVsync = true,
+    });
+
     m_running = true;
 
     MSG message{};
@@ -55,11 +62,14 @@ int Application::Run(int showCommand)
 
 void Application::Tick()
 {
-    // Rendering will begin here in the D3D12 milestone.
+    m_swapchain->Render();
 }
 
-void Application::OnResize(int, int)
+void Application::OnResize(int width, int height)
 {
-    // The swapchain will listen to this once the RHI exists.
+    if (m_swapchain)
+    {
+        m_swapchain->Resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
+    }
 }
 }

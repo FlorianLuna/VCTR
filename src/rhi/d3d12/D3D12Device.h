@@ -10,6 +10,8 @@
 
 namespace codex::rhi::d3d12
 {
+class Swapchain;
+
 class CommandQueue final : public ICommandQueue
 {
 public:
@@ -32,9 +34,11 @@ public:
     Backend GetBackend() const override { return Backend::D3D12; }
     const AdapterInfo& GetAdapterInfo() const override { return m_adapterInfo; }
     ICommandQueue& GetGraphicsQueue() override { return *m_graphicsQueue; }
+    std::unique_ptr<ISwapchain> CreateSwapchain(const SwapchainDesc& desc) override;
 
     IDXGIFactory6* GetFactory() const { return m_factory.Get(); }
     ID3D12Device* GetNative() const { return m_device.Get(); }
+    CommandQueue& GetD3D12GraphicsQueue() const { return *m_graphicsQueue; }
 
 private:
     void CreateFactory(bool enableDebugLayer);

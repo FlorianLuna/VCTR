@@ -4,7 +4,7 @@ A small D3D12 renderer experiment with a deliberately thin RHI layer planned for
 
 ## Current Milestone
 
-Milestone 2: RHI skeleton with a D3D12 device and graphics command queue.
+Milestone 3: D3D12 swapchain with a clear-screen frame.
 
 ## Building
 

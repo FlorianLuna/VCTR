@@ -6,6 +6,8 @@
 
 namespace codex::rhi
 {
+class ISwapchain;
+
 class ICommandQueue
 {
 public:
@@ -22,6 +24,7 @@ public:
     virtual Backend GetBackend() const = 0;
     virtual const AdapterInfo& GetAdapterInfo() const = 0;
     virtual ICommandQueue& GetGraphicsQueue() = 0;
+    virtual std::unique_ptr<ISwapchain> CreateSwapchain(const SwapchainDesc& desc) = 0;
 };
 
 std::unique_ptr<IDevice> CreateDevice(const DeviceDesc& desc);

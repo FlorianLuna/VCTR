@@ -1,5 +1,7 @@
 #include "rhi/d3d12/D3D12Device.h"
 
+#include "rhi/d3d12/D3D12Swapchain.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <stdexcept>
@@ -59,6 +61,11 @@ Device::Device(const DeviceDesc& desc)
 
 Device::~Device() = default;
 
+std::unique_ptr<ISwapchain> Device::CreateSwapchain(const SwapchainDesc& desc)
+{
+    return std::make_unique<Swapchain>(*this, desc);
+}
+
 void Device::CreateFactory(bool enableDebugLayer)
 {
     UINT factoryFlags = 0;
@@ -73,9 +80,14 @@ void Device::CreateFactory(bool enableDebugLayer)
         }
     }
 
-    ThrowIfFailed(
-        CreateDXGIFactory2(factoryFlags, IID_PPV_ARGS(&m_factory)),
-        "Failed to create DXGI factory.");
+    HRESULT result = CreateDXGIFactory2(factoryFlags, IID_PPV_ARGS(&m_factory));
+    if (FAILED(result) && factoryFlags != 0)
+    {
+        factoryFlags = 0;
+        result = CreateDXGIFactory2(factoryFlags, IID_PPV_ARGS(&m_factory));
+    }
+
+    ThrowIfFailed(result, "Failed to create DXGI factory.");
 }
 
 Microsoft::WRL::ComPtr<IDXGIAdapter1> Device::SelectAdapter() const
