@@ -20,6 +20,11 @@ add_executable(CodexRenderer WIN32
     src/rhi/d3d12/D3D12Device.h
     src/rhi/d3d12/D3D12Swapchain.cpp
     src/rhi/d3d12/D3D12Swapchain.h
+    shaders/Triangle.hlsl
+)
+
+set_source_files_properties(shaders/Triangle.hlsl PROPERTIES
+    HEADER_FILE_ONLY ON
 )
 
 target_compile_definitions(CodexRenderer PRIVATE
@@ -35,6 +40,7 @@ target_include_directories(CodexRenderer PRIVATE
 
 target_link_libraries(CodexRenderer PRIVATE
     d3d12
+    d3dcompiler
     dxgi
     dxguid
 )

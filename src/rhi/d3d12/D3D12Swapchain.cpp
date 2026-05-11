@@ -1,17 +1,71 @@
 #include "rhi/d3d12/D3D12Swapchain.h"
 
+#include <d3dcompiler.h>
+
+#include <cstddef>
+#include <cstring>
 #include <stdexcept>
+#include <string>
 
 namespace codex::rhi::d3d12
 {
 namespace
 {
+struct TriangleVertex
+{
+    float position[3];
+    float color[3];
+};
+
 void ThrowIfFailed(HRESULT result, const char* message)
 {
     if (FAILED(result))
     {
         throw std::runtime_error(message);
     }
+}
+
+void ThrowIfFailed(HRESULT result, const char* message, ID3DBlob* errorBlob)
+{
+    if (SUCCEEDED(result))
+    {
+        return;
+    }
+
+    if (errorBlob != nullptr && errorBlob->GetBufferSize() > 0)
+    {
+        const auto* text = static_cast<const char*>(errorBlob->GetBufferPointer());
+        throw std::runtime_error(std::string(message) + "\n" + text);
+    }
+
+    throw std::runtime_error(message);
+}
+
+Microsoft::WRL::ComPtr<ID3DBlob> CompileShader(
+    const wchar_t* path,
+    const char* entryPoint,
+    const char* target)
+{
+    UINT flags = D3DCOMPILE_ENABLE_STRICTNESS;
+#if defined(_DEBUG)
+    flags |= D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
+#endif
+
+    Microsoft::WRL::ComPtr<ID3DBlob> bytecode;
+    Microsoft::WRL::ComPtr<ID3DBlob> errors;
+    const HRESULT result = D3DCompileFromFile(
+        path,
+        nullptr,
+        D3D_COMPILE_STANDARD_FILE_INCLUDE,
+        entryPoint,
+        target,
+        flags,
+        0,
+        &bytecode,
+        &errors);
+
+    ThrowIfFailed(result, "Failed to compile shader.", errors.Get());
+    return bytecode;
 }
 
 D3D12_RESOURCE_BARRIER TransitionBarrier(
@@ -27,6 +81,34 @@ D3D12_RESOURCE_BARRIER TransitionBarrier(
     barrier.Transition.StateBefore = before;
     barrier.Transition.StateAfter = after;
     return barrier;
+}
+
+D3D12_HEAP_PROPERTIES UploadHeapProperties()
+{
+    D3D12_HEAP_PROPERTIES properties{};
+    properties.Type = D3D12_HEAP_TYPE_UPLOAD;
+    properties.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
+    properties.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
+    properties.CreationNodeMask = 1;
+    properties.VisibleNodeMask = 1;
+    return properties;
+}
+
+D3D12_RESOURCE_DESC BufferResourceDesc(std::uint64_t size)
+{
+    D3D12_RESOURCE_DESC desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    desc.Alignment = 0;
+    desc.Width = size;
+    desc.Height = 1;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_UNKNOWN;
+    desc.SampleDesc.Count = 1;
+    desc.SampleDesc.Quality = 0;
+    desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    return desc;
 }
 }
 
@@ -85,6 +167,8 @@ Swapchain::Swapchain(Device& device, const SwapchainDesc& desc)
     }
 
     CreateFrameResources();
+    CreateTrianglePipeline();
+    CreateTriangleGeometry();
 }
 
 Swapchain::~Swapchain()
@@ -141,6 +225,29 @@ void Swapchain::Render()
     const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = GetRtvHandle(m_frameIndex);
     constexpr float ClearColor[] = {0.08f, 0.10f, 0.14f, 1.0f};
     m_commandList->ClearRenderTargetView(rtvHandle, ClearColor, 0, nullptr);
+
+    D3D12_VIEWPORT viewport{};
+    viewport.TopLeftX = 0.0f;
+    viewport.TopLeftY = 0.0f;
+    viewport.Width = static_cast<float>(m_width);
+    viewport.Height = static_cast<float>(m_height);
+    viewport.MinDepth = 0.0f;
+    viewport.MaxDepth = 1.0f;
+
+    D3D12_RECT scissorRect{};
+    scissorRect.left = 0;
+    scissorRect.top = 0;
+    scissorRect.right = static_cast<LONG>(m_width);
+    scissorRect.bottom = static_cast<LONG>(m_height);
+
+    m_commandList->RSSetViewports(1, &viewport);
+    m_commandList->RSSetScissorRects(1, &scissorRect);
+    m_commandList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
+    m_commandList->SetGraphicsRootSignature(m_triangleRootSignature.Get());
+    m_commandList->SetPipelineState(m_trianglePipelineState.Get());
+    m_commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    m_commandList->IASetVertexBuffers(0, 1, &m_triangleVertexBufferView);
+    m_commandList->DrawInstanced(3, 1, 0, 0);
 
     auto toPresent = TransitionBarrier(
         frame.backBuffer.Get(),
@@ -219,6 +326,111 @@ void Swapchain::ReleaseFrameResources()
     {
         frame.backBuffer.Reset();
     }
+}
+
+void Swapchain::CreateTrianglePipeline()
+{
+    Microsoft::WRL::ComPtr<ID3DBlob> signature;
+    Microsoft::WRL::ComPtr<ID3DBlob> errors;
+
+    D3D12_ROOT_SIGNATURE_DESC rootSignatureDesc{};
+    rootSignatureDesc.NumParameters = 0;
+    rootSignatureDesc.pParameters = nullptr;
+    rootSignatureDesc.NumStaticSamplers = 0;
+    rootSignatureDesc.pStaticSamplers = nullptr;
+    rootSignatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+
+    ThrowIfFailed(
+        D3D12SerializeRootSignature(
+            &rootSignatureDesc,
+            D3D_ROOT_SIGNATURE_VERSION_1,
+            &signature,
+            &errors),
+        "Failed to serialize D3D12 root signature.",
+        errors.Get());
+
+    ThrowIfFailed(
+        m_device.GetNative()->CreateRootSignature(
+            0,
+            signature->GetBufferPointer(),
+            signature->GetBufferSize(),
+            IID_PPV_ARGS(&m_triangleRootSignature)),
+        "Failed to create D3D12 root signature.");
+
+    Microsoft::WRL::ComPtr<ID3DBlob> vertexShader = CompileShader(L"shaders/Triangle.hlsl", "VSMain", "vs_5_0");
+    Microsoft::WRL::ComPtr<ID3DBlob> pixelShader = CompileShader(L"shaders/Triangle.hlsl", "PSMain", "ps_5_0");
+
+    D3D12_INPUT_ELEMENT_DESC inputElements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(TriangleVertex, position), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(TriangleVertex, color), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    };
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineDesc{};
+    pipelineDesc.pRootSignature = m_triangleRootSignature.Get();
+    pipelineDesc.VS = {vertexShader->GetBufferPointer(), vertexShader->GetBufferSize()};
+    pipelineDesc.PS = {pixelShader->GetBufferPointer(), pixelShader->GetBufferSize()};
+    pipelineDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pipelineDesc.SampleMask = UINT_MAX;
+    pipelineDesc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pipelineDesc.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
+    pipelineDesc.RasterizerState.FrontCounterClockwise = FALSE;
+    pipelineDesc.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
+    pipelineDesc.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+    pipelineDesc.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
+    pipelineDesc.RasterizerState.DepthClipEnable = TRUE;
+    pipelineDesc.RasterizerState.MultisampleEnable = FALSE;
+    pipelineDesc.RasterizerState.AntialiasedLineEnable = FALSE;
+    pipelineDesc.RasterizerState.ForcedSampleCount = 0;
+    pipelineDesc.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+    pipelineDesc.DepthStencilState.DepthEnable = FALSE;
+    pipelineDesc.DepthStencilState.StencilEnable = FALSE;
+    pipelineDesc.InputLayout = {inputElements, static_cast<UINT>(std::size(inputElements))};
+    pipelineDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pipelineDesc.NumRenderTargets = 1;
+    pipelineDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipelineDesc.SampleDesc.Count = 1;
+    pipelineDesc.SampleDesc.Quality = 0;
+
+    ThrowIfFailed(
+        m_device.GetNative()->CreateGraphicsPipelineState(
+            &pipelineDesc,
+            IID_PPV_ARGS(&m_trianglePipelineState)),
+        "Failed to create D3D12 graphics pipeline state.");
+}
+
+void Swapchain::CreateTriangleGeometry()
+{
+    constexpr TriangleVertex Vertices[] = {
+        {{0.0f, 0.55f, 0.0f}, {1.0f, 0.20f, 0.20f}},
+        {{0.55f, -0.45f, 0.0f}, {0.20f, 1.0f, 0.35f}},
+        {{-0.55f, -0.45f, 0.0f}, {0.25f, 0.45f, 1.0f}},
+    };
+
+    const auto vertexBufferSize = static_cast<std::uint64_t>(sizeof(Vertices));
+    const D3D12_HEAP_PROPERTIES heapProperties = UploadHeapProperties();
+    const D3D12_RESOURCE_DESC resourceDesc = BufferResourceDesc(vertexBufferSize);
+
+    ThrowIfFailed(
+        m_device.GetNative()->CreateCommittedResource(
+            &heapProperties,
+            D3D12_HEAP_FLAG_NONE,
+            &resourceDesc,
+            D3D12_RESOURCE_STATE_GENERIC_READ,
+            nullptr,
+            IID_PPV_ARGS(&m_triangleVertexBuffer)),
+        "Failed to create triangle vertex buffer.");
+
+    void* mappedData = nullptr;
+    D3D12_RANGE readRange{0, 0};
+    ThrowIfFailed(
+        m_triangleVertexBuffer->Map(0, &readRange, &mappedData),
+        "Failed to map triangle vertex buffer.");
+    std::memcpy(mappedData, Vertices, sizeof(Vertices));
+    m_triangleVertexBuffer->Unmap(0, nullptr);
+
+    m_triangleVertexBufferView.BufferLocation = m_triangleVertexBuffer->GetGPUVirtualAddress();
+    m_triangleVertexBufferView.SizeInBytes = static_cast<UINT>(vertexBufferSize);
+    m_triangleVertexBufferView.StrideInBytes = sizeof(TriangleVertex);
 }
 
 void Swapchain::MoveToNextFrame()

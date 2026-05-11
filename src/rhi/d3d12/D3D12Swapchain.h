@@ -38,6 +38,8 @@ private:
 
     void CreateSwapchain(HWND windowHandle);
     void CreateFrameResources();
+    void CreateTrianglePipeline();
+    void CreateTriangleGeometry();
     void ReleaseFrameResources();
     void MoveToNextFrame();
     void WaitForGpu();
@@ -56,6 +58,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> m_rtvHeap;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> m_commandList;
     Microsoft::WRL::ComPtr<ID3D12Fence> m_fence;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> m_triangleRootSignature;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_trianglePipelineState;
+    Microsoft::WRL::ComPtr<ID3D12Resource> m_triangleVertexBuffer;
+    D3D12_VERTEX_BUFFER_VIEW m_triangleVertexBufferView{};
     std::array<FrameResource, MaxFramesInFlight> m_frames;
 };
 }
